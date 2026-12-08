@@ -1,0 +1,13 @@
+{
+  "name": "gym-owner-workspace",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "bun run --cwd apps/owner-pwa dev",
+    "build": "bun run --cwd apps/owner-pwa build",
+    "typecheck": "bun run --cwd apps/owner-pwa typecheck",
+    "test": "bun test apps/owner-pwa/src/domain.test.ts"
+  }
+}
