@@ -30,6 +30,11 @@ export function Payments({ gym }: { gym: OwnerGym }) {
     [voiding, setVoiding] = useState<Row | null>(null),
     [reason, setReason] = useState("");
   const alive = useRef(true);
+  useEffect(() => {
+    if (!list.loading && !list.error) {
+      console.log("Payments response:", list.rows);
+    }
+  }, [list.loading, list.error, list.rows]);
   useEffect(
     () => () => {
       alive.current = false;
@@ -38,7 +43,7 @@ export function Payments({ gym }: { gym: OwnerGym }) {
   );
   useEffect(
     () => () => {
-      if (receipt) URL.revokeObjectURL(receipt);
+      if (receipt.startsWith("blob:")) URL.revokeObjectURL(receipt);
     },
     [receipt],
   );
@@ -86,9 +91,13 @@ export function Payments({ gym }: { gym: OwnerGym }) {
                 <strong>{money(r.amountMinor, r.currency)}</strong>
                 <Badge>{r.status}</Badge>
                 <div className="actions">
-                  {r.proofAssetId && (
+                  {(r.proofUrl || r.proofAssetId) && (
                     <Action
                       onClick={async () => {
+                        if (r.proofUrl) {
+                          setReceipt(r.proofUrl);
+                          return;
+                        }
                         const r2 = await binary(
                           `/gyms/${gym.id}/media/${r.proofAssetId}`,
                         );
@@ -305,9 +314,14 @@ function PaymentEntry({
               : {}),
             ...(reference ? { externalReference: reference } : {}),
           };
-          await api.post(`/gyms/${gym.id}/payments`, intent.current.body, {
-            headers: { "Idempotency-Key": intent.current.key },
-          });
+          const response = await api.post(
+            `/gyms/${gym.id}/payments`,
+            intent.current.body,
+            {
+              headers: { "Idempotency-Key": intent.current.key },
+            },
+          );
+          console.log("Payment response:", response);
           saved();
         }}
       >
