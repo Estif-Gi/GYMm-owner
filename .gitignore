@@ -3,3 +3,6 @@ dist/
 .env
 *.local
 *.log
+
+.vercel
+/.bun-install-cache/

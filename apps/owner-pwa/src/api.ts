@@ -16,6 +16,8 @@ export function errorText(e: unknown) {
   if (!navigator.onLine) return "You are offline. Reconnect and try again.";
   if (e instanceof ApiClientError) {
     const messages:Record<string,string> = {
+      OWNER_PERMISSION_DENIED: "The administrator has disabled this area for gym owners.",
+      ALREADY_CHECKED_IN_TODAY: "Already checked in today. Please return on the next gym day.",
       INVALID_TOKEN: "This QR or access token is invalid or expired. Ask for a fresh QR and try again.",
       QR_SCOPE_INVALID: "This QR belongs to a different gym or person type. Switch to the correct gym or request a new QR.",
       MEMBERSHIP_INACTIVE: "This member has no active membership. Record a renewal before checking in.",

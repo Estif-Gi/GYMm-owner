@@ -112,33 +112,17 @@ export function People({ gym, kind }: { gym: OwnerGym; kind: string }) {
             <>
               <Badge>Pending acceptance</Badge>
               <p>Expires {dateLabel(pending.expiresAt, gym.timezone)}.</p>
-              <p>
-                Deliver this single-use token privately to{" "}
-                <strong>{login}</strong>. No email is sent automatically.
-              </p>
-              <Action
-                className="primary"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(pending.invitationToken);
-                  setPending({ ...pending, invitationToken: "" });
-                }}
-                disabled={!pending.invitationToken}
-              >
-                {pending.invitationToken
-                  ? "Copy invitation token"
-                  : "Token copied and cleared"}
-              </Action>
-              <p>
-                The recipient can open the enrollment screen and paste the
-                token. Close this dialog when finished.
-              </p>
+              <p>Share this private invitation with <strong>{login}</strong>.</p>
+              <img src={pending.invitationQrCode} alt={kind.slice(0, -1) + " invitation QR code"} width={400} height={400} style={{maxWidth:"100%",height:"auto"}}/>
+              <p>Open the {kind.slice(0, -1)} app and scan this QR code or choose its saved image to accept.</p>
+              <a className="button" href={pending.invitationQrCode} download={kind.slice(0, -1) + "-invitation.png"}>Save invitation QR</a>
             </>
           ) : (
             <form onSubmit={(e) => e.preventDefault()}>
-              <Field label="Recipient email">
+              <Field label={"Recipient phone number (with country code)"}>
                 <input
                   autoFocus
-                  type="email"
+                  type="tel"
                   required
                   value={login}
                   onChange={(e) => setLogin(e.target.value)}
@@ -146,7 +130,7 @@ export function People({ gym, kind }: { gym: OwnerGym; kind: string }) {
               </Field>
               <Action
                 className="primary"
-                disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login)}
+                disabled={!/^\+[1-9]\d{7,14}$/.test(login.replace(/[\s()-]/g, ""))}
                 onClick={async () =>
                   setPending(
                     await api.post(`/gyms/${gym.id}/${kind}`, { login }),

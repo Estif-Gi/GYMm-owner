@@ -4,6 +4,8 @@ React + TypeScript + Vite + Tailwind CSS + Framer Motion + Zustand + React Route
 
 ## Run
 
+Production: https://gy-mm-owner.vercel.app
+
 ```powershell
 bun install
 bun run dev
@@ -46,7 +48,7 @@ No new endpoints or authorization bypasses were added. Backend TypeScript checki
 
 ## Behavior and limits
 
-- Only active OWNER affiliations enter the app. Other accounts receive setup guidance. A separate enrollment form accepts manually delivered invitation tokens without placing them in URLs. Copying a newly created invitation clears its token from component state; closing or navigating away also drops it.
+- Only active OWNER affiliations enter the app. Other accounts receive setup guidance. Owners can save private invitation QR images for members, trainers and cashiers. Recipients scan the code or choose the saved image in their respective app.
 - Every gym subtree is keyed by user and gym. Switching clears the old subtree immediately, aborts list loads, resets theme, stops cameras, and discards local forms. Late branding saves cannot replace the newly selected gym.
 - Lists walk the existing cursor API to completion before presenting gym-wide totals. Directory search and displayed attendance filters are applied locally to that complete result; no unsupported server filters are sent. This suits an MVP; large gyms would benefit from backend search and aggregate endpoints.
 - Payments use immutable submission details and one idempotency key per intent. Retry retains any uploaded proof. A failed submission keeps its form visible. If you close an uncertain submission, inspect the ledger before creating another payment.
@@ -57,4 +59,4 @@ No new endpoints or authorization bypasses were added. Backend TypeScript checki
 
 ## Verification
 
-See [VERIFICATION.md](VERIFICATION.md) for results, test record IDs, and remaining device/multi-gym checks. `scripts/verify-api.ts` is a separate opt-in live API runner, never part of the application bundle. It requires `TEST_OWNER_EMAIL` and `TEST_OWNER_PASSWORD`, creates labeled test records, and runs reminder jobs. Do not run it against production.
+See [VERIFICATION.md](VERIFICATION.md) for results, test record IDs, and remaining device/multi-gym checks. `scripts/verify-api.ts` is a separate opt-in live API runner, never part of the application bundle. It requires `TEST_OWNER_PHONE` and `TEST_OWNER_PASSWORD`, creates labeled test records, and runs reminder jobs. Do not run it against production.

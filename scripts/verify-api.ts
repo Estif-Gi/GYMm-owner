@@ -1,10 +1,12 @@
+import jsQR from "jsqr";
+import { PNG } from "pngjs";
 // Explicit test runner only. Never imported into the app. Creates labeled test records.
 import { resolve } from "node:path";
 const base = process.env.TEST_API_URL || "http://localhost:3000/api/v1";
-const email = process.env.TEST_OWNER_EMAIL,
+const phone = process.env.TEST_OWNER_PHONE,
   password = process.env.TEST_OWNER_PASSWORD;
-if (!email || !password)
-  throw Error("Set TEST_OWNER_EMAIL and TEST_OWNER_PASSWORD.");
+if (!phone || !password)
+  throw Error("Set TEST_OWNER_PHONE and TEST_OWNER_PASSWORD.");
 const results: string[] = [];
 async function call(
   path: string,
@@ -32,7 +34,7 @@ function ok(s: string) {
   console.log(`PASS ${s}`);
 }
 const login = await call("/auth/login", undefined, "POST", {
-  login: email,
+  login: phone,
   password,
 });
 let token = login.data.accessToken;
@@ -60,7 +62,7 @@ if (JSON.stringify(theme) !== JSON.stringify(gym.theme))
   throw Error("Theme mismatch");
 ok("Theme save and reload");
 const stamp = Date.now(),
-  testLogin = `owner-pwa-test-${stamp}@example.com`,
+  testLogin = "+2519" + String(stamp).slice(-8),
   testPassword = `OwnerTest-${crypto.randomUUID()}!`;
 const invitation = (
   await call(`${prefix}/members`, token, "POST", { login: testLogin })
@@ -68,15 +70,22 @@ const invitation = (
 if (invitation.status !== "PENDING" || !invitation.expiresAt)
   throw Error("Missing invite status");
 ok("Member invitation with pending status and expiry");
+const png = PNG.sync.read(Buffer.from(invitation.invitationQrCode.split(",")[1], "base64"));
+const qr = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
+if (!qr) throw Error("Unreadable member invitation");
+const fields = new URLSearchParams(new URL(qr.data).hash.slice(1));
+if (fields.get("role") !== "MEMBER" || fields.get("login") !== testLogin)
+  throw Error("Incorrect invitation recipient");
 const member = (
   await call("/auth/invitations/redeem", undefined, "POST", {
     login: testLogin,
     password: testPassword,
     displayName: `PWA Test ${stamp}`,
-    token: invitation.invitationToken,
+    token: fields.get("token"),
+    expectedRole: "MEMBER",
   })
 ).data;
-invitation.invitationToken = "";
+invitation.invitationQrCode = "";
 ok("Test member enrollment");
 const affiliation = (
   await call("/me/gyms", member.accessToken)

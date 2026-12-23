@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import type { Gym, GymTheme } from "@gym/shared";
-export type OwnerGym = Gym & { reminderLeadDays?: number };
+export type OwnerGym = Gym & { reminderLeadDays?: number; ownerPermissions?: Record<string, boolean> };
 export type Row = { id?: string; _id?: any; [key: string]: any };
 export const idOf = (r: Row) => String(r.id ?? r._id ?? "");
 export const labelOf = (r: Row) =>
@@ -61,4 +61,10 @@ export function validateImage(file: File) {
     throw Error("Choose a PNG, JPEG or WebP image.");
   if (file.size > 5 * 1024 * 1024)
     throw Error("The image must be 5 MiB or smaller.");
+}
+
+export function ownerCanAccess(gym: OwnerGym | null, path: string) {
+  const section = path.replace(/^\//, "").split("/")[0];
+  const capability = ({members:"members",trainers:"staff",cashiers:"staff",assignments:"staff",payments:"payments","payment-destinations":"payments","check-in":"attendance",expiry:"reports",branding:"settings",settings:"settings",announcements:"notifications",sessions:"resources",sections:"resources",plans:"resources",catalog:"resources",workouts:"resources"} as Record<string,string>)[section];
+  return !capability || gym?.ownerPermissions?.[capability] !== false;
 }

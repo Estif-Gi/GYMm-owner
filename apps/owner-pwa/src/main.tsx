@@ -34,6 +34,7 @@ import {
 import { DateTime } from "luxon";
 import { api, auth, allRows, useRows, errorText } from "./api";
 import {
+  ownerCanAccess,
   defaultTheme,
   themeVars,
   dateLabel,
@@ -104,12 +105,8 @@ function App() {
   );
 }
 function Login() {
-  const [enroll, setEnroll] = useState(false),
-    [login, setLogin] = useState(""),
+  const [login, setLogin] = useState(""),
     [password, setPassword] = useState(""),
-    [token, setToken] = useState(""),
-    [name, setName] = useState(""),
-    [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   return (
@@ -135,12 +132,8 @@ function Login() {
         <div className="mobile-brand brand">
           <Dumbbell /> Gym Owner
         </div>
-        <h1>{enroll ? "Accept your invitation" : "Welcome back"}</h1>
-        <p>
-          {enroll
-            ? "Use the token delivered privately by your gym."
-            : "Sign in to take care of your gym."}
-        </p>
+        <h1>Welcome back</h1>
+        <p>Sign in to take care of your gym.</p>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -148,24 +141,7 @@ function Login() {
             setBusy(true);
             setError("");
             try {
-              if (enroll) {
-                await api.post(
-                  "/auth/invitations/redeem",
-                  {
-                    login,
-                    password,
-                    token,
-                    ...(name ? { displayName: name } : {}),
-                  },
-                  { skipAuth: true },
-                );
-                setToken("");
-                setPassword("");
-                setMessage(
-                  "Enrollment complete. You can now sign in to your member or staff app.",
-                );
-                setEnroll(false);
-              } else await auth.getState().login(login, password);
+              await auth.getState().login(login, password);
             } catch (e) {
               setError(errorText(e));
             } finally {
@@ -173,67 +149,35 @@ function Login() {
             }
           }}
         >
-          <Field label="Email address">
+          <Field label="Phone number (with country code)">
             <input
               required
-              type="email"
+              type="tel"
               autoComplete="username"
               value={login}
               onChange={(e) => setLogin(e.target.value)}
             />
           </Field>
-          <Field
-            label={
-              enroll
-                ? "Password (existing password, or create one for a new account)"
-                : "Password"
-            }
-          >
+          <Field label="Password">
             <input
               required
               type="password"
-              autoComplete={enroll ? "new-password" : "current-password"}
-              minLength={enroll ? 12 : undefined}
+              autoComplete="current-password"
               maxLength={128}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
-          {enroll && (
-            <>
-              <Field label="Invitation token">
-                <textarea
-                  required
-                  autoComplete="off"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                />
-              </Field>
-              <Field label="Display name (required for new accounts)">
-                <input
-                  maxLength={100}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </Field>
-            </>
-          )}
           <ErrorBox error={error} />
           <button className="primary full" disabled={busy}>
-            {busy ? "Please wait…" : enroll ? "Complete enrollment" : "Sign in"}
+            {busy ? "Please wait…" : "Sign in"}
           </button>
         </form>
-        <p role="status">{message}</p>
-        <button
-          className="text-button"
-          onClick={() => {
-            setEnroll(!enroll);
-            setToken("");
-            setError("");
-          }}
-        >
-          {enroll ? "Back to sign in" : "Have an invitation? Enroll here"}
-        </button>
+        <p className="fine-print">
+          Have a QR invitation? Scan it in the{" "}
+          <a href="https://gymm-member-frontend.vercel.app/invitation">member app</a>,{" "}
+          <a href="https://gym-cashier.vercel.app/invitation">cashier app</a> or trainer app.
+        </p>
         <p className="fine-print">
           Owner access is managed by your platform administrator.
         </p>
@@ -341,7 +285,7 @@ function GymGate({ userId }: { userId: string }) {
         </Link>
         <p className="eyebrow">WORKSPACE</p>
         <nav>
-          {nav.map(([url, label, Icon]) => (
+          {nav.filter(([url]) => ownerCanAccess(gym, url)).map(([url, label, Icon]) => (
             <NavLink key={url} to={url} end>
               <Icon size={20} />
               {label}
@@ -350,7 +294,7 @@ function GymGate({ userId }: { userId: string }) {
         </nav>
         <p className="eyebrow">MANAGE</p>
         <nav className="secondary-nav">
-          {more.slice(0, 6).map(([url, label, Icon]) => (
+          {more.filter(([url]) => ownerCanAccess(gym, url)).slice(0, 6).map(([url, label, Icon]) => (
             <NavLink key={url} to={`/${url}`}>
               <Icon size={18} />
               {label}
@@ -409,7 +353,7 @@ function GymGate({ userId }: { userId: string }) {
           <Empty text="Opening selected gym…" />
         )}
         <nav className="bottom-nav" aria-label="Main navigation">
-          {nav.map(([url, label, Icon]) => (
+          {nav.filter(([url]) => ownerCanAccess(gym, url)).map(([url, label, Icon]) => (
             <NavLink key={url} to={url} end>
               <Icon size={22} />
               <span>{label}</span>
@@ -432,6 +376,7 @@ function Workspace({
     window.scrollTo(0, 0);
     document.querySelector<HTMLElement>("main h1")?.focus();
   }, [location.pathname]);
+  if (!ownerCanAccess(gym, location.pathname)) return <main><Heading title="Access disabled" sub="The administrator has disabled this area for gym owners."/><Link to="/">Return home</Link></main>;
   return (
     <motion.main
       key={location.pathname}
@@ -478,7 +423,7 @@ function Workspace({
                 sub="Everything you need, all in one place."
               />
               <div className="more-grid">
-                {more.map(([url, label, Icon]) => (
+                {more.filter(([url]) => ownerCanAccess(gym, url)).map(([url, label, Icon]) => (
                   <Link className="card more-link" key={url} to={`/${url}`}>
                     <Icon />
                     <strong>{label}</strong>
