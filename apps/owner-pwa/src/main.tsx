@@ -1,3 +1,4 @@
+import { InstallReminder } from "./InstallReminder";
 import React, { useEffect, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -628,6 +629,7 @@ function Home({ gym }: { gym: OwnerGym }) {
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
     <App />
+    <InstallReminder appName="Gym Owner" />
   </BrowserRouter>,
 );
 if (import.meta.env.PROD && "serviceWorker" in navigator)
