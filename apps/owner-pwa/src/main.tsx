@@ -175,7 +175,7 @@ function Login() {
         </form>
         <p className="fine-print">
           Have a QR invitation? Scan it in the{" "}
-          <a href="https://gymm-member-frontend.vercel.app/invitation">member app</a>,{" "}
+          <a href="https://gym-member-frontend.vercel.app/invitation">member app</a>,{" "}
           <a href="https://gym-cashier.vercel.app/invitation">cashier app</a> or trainer app.
         </p>
         <p className="fine-print">
