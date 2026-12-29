@@ -1,3 +1,4 @@
+import { RegisterMember } from "./RegisterMember";
 import { useState } from "react";
 import { api, useRows } from "./api";
 import { dateLabel, idOf, labelOf, type OwnerGym, type Row } from "./domain";
@@ -12,6 +13,7 @@ import {
   Modal,
 } from "./ui";
 export function People({ gym, kind }: { gym: OwnerGym; kind: string }) {
+  const [register, setRegister] = useState(false);
   const list = useRows(`/gyms/${gym.id}/${kind}`),
     [invite, setInvite] = useState(false),
     [login, setLogin] = useState(""),
@@ -29,7 +31,7 @@ export function People({ gym, kind }: { gym: OwnerGym; kind: string }) {
         title={kind[0].toUpperCase() + kind.slice(1)}
         sub="People are at the heart of your gym."
         action={
-          <AddButton
+          <><div className="actions">{kind === "members" && <AddButton onClick={() => setRegister(true)}>Register member</AddButton>}<AddButton
             onClick={() => {
               setPending(null);
               setLogin("");
@@ -42,7 +44,7 @@ export function People({ gym, kind }: { gym: OwnerGym; kind: string }) {
               : kind === "trainers"
                 ? "trainer"
                 : "cashier"}
-          </AddButton>
+          </AddButton></div></>
         }
       />
       <Field label="Search by name or member number">
@@ -57,7 +59,7 @@ export function People({ gym, kind }: { gym: OwnerGym; kind: string }) {
       {list.loading ? (
         <Empty text="Loading directory…" />
       ) : !rows.length ? (
-        <Empty text="No matching people. Invite someone to get started." />
+        <Empty text="No matching people. Register a member or send an invitation to get started." />
       ) : (
         <div className="directory">
           {rows.map((r) => (
@@ -100,6 +102,7 @@ export function People({ gym, kind }: { gym: OwnerGym; kind: string }) {
           ))}
         </div>
       )}
+      {register && <RegisterMember gymId={gym.id} onClose={() => setRegister(false)} onCreated={list.reload}/>}
       {invite && (
         <Modal
           title="Invite to your gym"
