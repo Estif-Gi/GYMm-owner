@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { OwnerGym, Row } from "./domain";
-import { idOf, labelOf, money, dateLabel, localTime, utcTime } from "./domain";
+import { idOf, labelOf, money, dateLabel, localTime, sessionTimeRange, sessionEndAfter, moveSessionStart } from "./domain";
 import { api, useRows, upload, errorText } from "./api";
 import {
   Action,
@@ -84,7 +84,7 @@ export const specs: Record<string, Spec> = {
   },
 };
 const names: Record<string, string> = {
-  priceMinor: "Price in minor units",
+  priceMinor: "Price",
   durationUnit: "Duration unit",
   durationCount: "Duration",
   bankName: "Bank name",
@@ -212,12 +212,11 @@ export function payload(kind: string, value: Row, gym: OwnerGym) {
   }
   if (["plans", "catalog"].includes(kind)) b.currency = gym.currency;
   if (kind === "sessions") {
-    b.startsAt = utcTime(value.startsAt, gym.timezone || "UTC");
-    b.endsAt = utcTime(value.endsAt, gym.timezone || "UTC");
+    Object.assign(b, sessionTimeRange(value.startsAt, value.endsAt, gym.timezone || "UTC"));
   }
   return b;
 }
-function ResourceEditor({
+export function ResourceEditor({
   gym,
   kind,
   value,
@@ -242,18 +241,43 @@ function ResourceEditor({
         : {}),
     })),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [uploading, setUploading] = useState(false);
   const trainers = useRows(`/gyms/${gym.id}/trainers`),
     sections = useRows(`/gyms/${gym.id}/sections`);
-  const set = (k: string, x: unknown) => setV((s) => ({ ...s, [k]: x }));
+  const zone = gym.timezone || "UTC";
+  let minimumEnd: string | undefined;
+  let timeError = "";
+  let validRange = kind !== "sessions";
+  if (kind === "sessions" && v.startsAt) {
+    try {
+      minimumEnd = sessionEndAfter(v.startsAt, 1000, zone);
+      if (v.endsAt) {
+        sessionTimeRange(v.startsAt, v.endsAt, zone);
+        validRange = true;
+      }
+    } catch (e) {
+      timeError = e instanceof Error ? e.message : "Check the session dates.";
+    }
+  }
+  const set = (k: string, x: unknown) => {
+    setError("");
+    setV(current => {
+      if (kind === "sessions" && k === "startsAt" && typeof x === "string" && x) {
+        try {
+          return { ...current, startsAt: x,
+            endsAt: moveSessionStart(x, current.startsAt, current.endsAt, zone) };
+        } catch { /* Keep incomplete input editable; submission remains disabled. */ }
+      }
+      return { ...current, [k]: x };
+    });
+  };
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
       const b = payload(kind, v, gym);
-      if (kind === "sessions" && b.endsAt <= b.startsAt)
-        throw Error("End must be later than start.");
       if (idOf(value))
         await api.put(`/gyms/${gym.id}/${kind}/${idOf(value)}`, b);
       else await api.post(`/gyms/${gym.id}/${kind}`, b);
@@ -270,6 +294,7 @@ function ResourceEditor({
       onClose={onClose}
     >
       <form onSubmit={submit}>
+        {kind === "sessions" && <p id="session-time-hint">Times are in {zone}. Changing the start moves the end by the same amount. New sessions default to one hour.</p>}
         <fieldset disabled={busy}>
           {specs[kind].fields.map((k) => {
             const choices =
@@ -389,29 +414,43 @@ function ResourceEditor({
                   </button>
                 </div>
               );
-            if (k === "imageAssetIds")
+            if (k === "imageAssetIds") {
+              const ids: string[] = Array.isArray(v.imageAssetIds)
+                ? v.imageAssetIds
+                : [];
               return (
                 <div key={k}>
-                  <h3>Images · {v.imageAssetIds.length}/10</h3>
-                  {v.imageAssetIds.length < 10 && (
+                  <h3>Images · {ids.length}/10</h3>
+                  {ids.length < 10 && (
                     <ImageUpload
                       gym={gym}
                       category="CATALOG"
-                      onUploaded={(id) => set(k, [...v.imageAssetIds, id])}
+                      onBusyChange={setUploading}
+                      onUploaded={(id) =>
+                        setV((s) => ({
+                          ...s,
+                          imageAssetIds: [
+                            ...(Array.isArray(s.imageAssetIds)
+                              ? s.imageAssetIds
+                              : []),
+                            id,
+                          ],
+                        }))
+                      }
                     />
                   )}
                   <p>
                     Images are published before a public product can reference
                     them.
                   </p>
-                  {v.imageAssetIds.map((id: string, i: number) => (
+                  {ids.map((id: string, i: number) => (
                     <button
                       type="button"
                       key={id}
                       onClick={() =>
                         set(
                           k,
-                          v.imageAssetIds.filter((x: string) => x !== id),
+                          ids.filter((x: string) => x !== id),
                         )
                       }
                     >
@@ -420,6 +459,7 @@ function ResourceEditor({
                   ))}
                 </div>
               );
+            }
             if (k === "sectionId" || k === "trainerGymUserIds") {
               const data = k === "sectionId" ? sections : trainers;
               return (
@@ -455,7 +495,7 @@ function ResourceEditor({
             return (
               <Field
                 key={k}
-                label={names[k] ?? k[0].toUpperCase() + k.slice(1)}
+                label={k === "priceMinor" ? `Price (${gym.currency})` : names[k] ?? k[0].toUpperCase() + k.slice(1)}
               >
                 {choices ? (
                   <select value={v[k]} onChange={(e) => set(k, e.target.value)}>
@@ -482,7 +522,10 @@ function ResourceEditor({
                           ? "datetime-local"
                           : "text"
                     }
-                    min={k === "durationCount" ? 1 : 0}
+                    min={k === "endsAt" ? minimumEnd : k === "durationCount" ? 1 : k === "priceMinor" ? 0 : undefined}
+                    disabled={k === "endsAt" && !minimumEnd}
+                    aria-describedby={["startsAt", "endsAt"].includes(k) ? "session-time-hint session-time-error" : undefined}
+                    aria-invalid={k === "endsAt" && !!timeError}
                     step={1}
                     max={k === "durationCount" ? 365 : undefined}
                     value={v[k] ?? ""}
@@ -500,9 +543,10 @@ function ResourceEditor({
             );
           })}
         </fieldset>
+        {kind === "sessions" && <div id="session-time-error"><ErrorBox error={timeError} /></div>}
         <ErrorBox error={error} />
-        <button className="primary" disabled={busy}>
-          {busy ? "Saving…" : "Save changes"}
+        <button className="primary" disabled={busy || uploading || !validRange}>
+          {uploading ? "Uploading image…" : busy ? "Saving…" : "Save changes"}
         </button>
       </form>
     </Modal>
@@ -512,10 +556,12 @@ export function ImageUpload({
   gym,
   category,
   onUploaded,
+  onBusyChange,
 }: {
   gym: OwnerGym;
   category: "CATALOG" | "WORKOUT";
   onUploaded: (id: string) => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -534,6 +580,7 @@ export function ImageUpload({
             const f = e.target.files?.[0];
             if (!f) return;
             setBusy(true);
+            onBusyChange?.(true);
             setError("");
             try {
               const r = await upload(gym.id, f, category);
@@ -544,6 +591,7 @@ export function ImageUpload({
               setError(errorText(e));
             } finally {
               setBusy(false);
+              onBusyChange?.(false);
               e.target.value = "";
             }
           }}

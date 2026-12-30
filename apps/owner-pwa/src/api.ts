@@ -5,11 +5,22 @@ import {
   type CursorPage,
 } from "@gym/shared";
 import { useEffect, useState } from "react";
+import {
+  clearAllCache,
+  dedupeFetch,
+  getCached,
+  invalidateCache,
+  isPersistablePath,
+  subscribeCache,
+} from "./cache";
 import { validateImage, type Row } from "./domain";
 export const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 export const api = createApiClient({
   baseUrl: base,
-  onSessionExpired: () => auth.getState().clearSession(),
+  onSessionExpired: () => {
+    clearAllCache();
+    auth.getState().clearSession();
+  },
 });
 export const auth = createAuthStore({ apiClient: api });
 export function errorText(e: unknown) {
@@ -43,17 +54,41 @@ export async function allRows(path: string, signal?: AbortSignal) {
   } while (after);
   return items;
 }
-export function useRows(path: string) {
-  const [rows, setRows] = useState<Row[]>([]),
+export function useRows(path: string, ttlMs = 60_000) {
+  const userId = auth.getState().user?.id ?? "anon";
+  const cacheKey = `${userId}:${path}`;
+  const persist = isPersistablePath(path);
+  const initial = getCached<Row[]>(cacheKey, persist);
+  const [rows, setRows] = useState<Row[]>(initial?.entry.data ?? []),
     [error, setError] = useState(""),
-    [loading, setLoading] = useState(true),
+    [loading, setLoading] = useState(!initial),
     [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    return subscribeCache(cacheKey, () => setVersion((v) => v + 1));
+  }, [cacheKey]);
+
   useEffect(() => {
     const c = new AbortController();
-    setRows([]);
+    const cached = getCached<Row[]>(cacheKey, persist);
+    if (cached) {
+      setRows(cached.entry.data);
+      setLoading(false);
+      if (cached.status === "ready") {
+        setError("");
+        return () => c.abort();
+      }
+    } else {
+      setRows([]);
+      setLoading(true);
+    }
     setError("");
-    setLoading(true);
-    allRows(path, c.signal)
+    dedupeFetch(
+      cacheKey,
+      () => allRows(path, c.signal),
+      ttlMs,
+      persist,
+    )
       .then((r) => {
         if (!c.signal.aborted) setRows(r);
       })
@@ -64,8 +99,17 @@ export function useRows(path: string) {
         if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
-  }, [path, version]);
-  return { rows, error, loading, reload: () => setVersion((v) => v + 1) };
+  }, [cacheKey, path, persist, ttlMs, version]);
+
+  return {
+    rows,
+    error,
+    loading,
+    reload: () => {
+      invalidateCache(cacheKey);
+      setVersion((v) => v + 1);
+    },
+  };
 }
 export async function binary(path: string, options: RequestInit = {}) {
   if (!navigator.onLine) throw Error("Reconnect to access images.");

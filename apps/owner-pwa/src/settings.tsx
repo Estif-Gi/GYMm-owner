@@ -11,6 +11,12 @@ import {
 } from "./domain";
 import type { GymTheme } from "@gym/shared";
 import { Action, Badge, Empty, ErrorBox, Field, Heading } from "./ui";
+const themeUsage: Record<string, string> = {
+  primary: "Primary actions, active navigation, and chart lines and bars.",
+  secondary: "Secondary actions, such as the dashboard Refresh buttons.",
+  accent: "Accent buttons and highlights. Information cards and status badges stay neutral.",
+  background: "The page background. Information cards remain neutral for readability.",
+};
 export function Branding({
   gym,
   saved,
@@ -50,6 +56,7 @@ export function Branding({
                   }
                 />
               </div>
+              <p className="fine-print">{themeUsage[key]}</p>
             </Field>
           ))}
           <Action
@@ -74,6 +81,11 @@ export function Branding({
           <div className="card">
             <h3>Welcome to your gym</h3>
             <p>Neutral cards keep information readable.</p>
+            <svg className="theme-chart-sample" viewBox="0 0 300 80" role="img" aria-label="Chart preview in the primary color">
+              <polyline points="8,68 65,40 122,52 179,15 236,28 292,8" fill="none" className="chart-series-outline" strokeWidth="5" />
+              <polyline points="8,68 65,40 122,52 179,15 236,28 292,8" fill="none" stroke="currentColor" strokeWidth="3.5" />
+            </svg>
+            <p className="theme-usage">Charts use Primary, with a neutral outline for visibility.</p>
             <Badge>Membership active</Badge>
             <div className="actions">
               <button className="primary">Primary button</button>

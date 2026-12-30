@@ -35,21 +35,52 @@ export function themeVars(t: GymTheme) {
   );
 }
 export function money(n: number, currency = "KES") {
-  const f = new Intl.NumberFormat(undefined, { style: "currency", currency });
-  return f.format(n / 10 ** (f.resolvedOptions().maximumFractionDigits ?? 2));
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(n);
 }
 export function localTime(iso: string, zone = "UTC") {
   return DateTime.fromISO(iso).setZone(zone).toFormat("yyyy-MM-dd'T'HH:mm");
 }
 export function utcTime(value: string, zone: string) {
+  // datetime-local may include seconds and fractional seconds, not only minutes.
+  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(value);
+  if (!parts) throw Error("Enter a valid date and time.");
   const d = DateTime.fromISO(value, { zone });
-  if (!d.isValid || d.toFormat("yyyy-MM-dd'T'HH:mm") !== value)
+  if (!d.isValid) throw Error("Enter a valid date and time.");
+  const expected = [Number(parts[1]), Number(parts[2]), Number(parts[3]),
+    Number(parts[4]), Number(parts[5]), Number(parts[6] ?? 0),
+    Number((parts[7] ?? "").padEnd(3, "0"))];
+  const actual = [d.year, d.month, d.day, d.hour, d.minute, d.second, d.millisecond];
+  if (actual.some((v, i) => v !== expected[i]))
     throw Error("This local time does not exist in the gym timezone.");
   if (d.getPossibleOffsets().length > 1)
     throw Error(
       "This time occurs twice due to daylight saving. Choose an unambiguous time.",
     );
   return d.toUTC().toISO()!;
+}
+export function sessionTimeRange(start: string, end: string, zone: string) {
+  const startsAt = utcTime(start, zone);
+  const endsAt = utcTime(end, zone);
+  if (Date.parse(endsAt) <= Date.parse(startsAt))
+    throw Error("End date and time must be after start date and time.");
+  return { startsAt, endsAt };
+}
+export function sessionEndAfter(start: string, milliseconds: number, zone: string) {
+  return DateTime.fromISO(utcTime(start, zone))
+    .plus({ milliseconds }).setZone(zone).toFormat("yyyy-MM-dd'T'HH:mm:ss");
+}
+export function moveSessionStart(start: string, previousStart: string, previousEnd: string, zone: string) {
+  let duration = 60 * 60 * 1000;
+  try {
+    const previous = sessionTimeRange(previousStart, previousEnd, zone);
+    duration = Date.parse(previous.endsAt) - Date.parse(previous.startsAt);
+  } catch { /* New or incomplete sessions start with a one-hour duration. */ }
+  return sessionEndAfter(start, duration, zone);
 }
 export function dateLabel(iso?: string, zone = "UTC") {
   return iso

@@ -27,15 +27,17 @@ export function Heading({
   title,
   sub,
   action,
+  eyebrow = "YOUR GYM, IN GOOD HANDS",
 }: {
   title: string;
   sub?: string;
   action?: ReactNode;
+  eyebrow?: string | null;
 }) {
   return (
     <header className="page-heading">
       <div>
-        <p className="eyebrow">YOUR GYM, IN GOOD HANDS</p>
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1 tabIndex={-1}>{title}</h1>
         {sub && <p>{sub}</p>}
       </div>

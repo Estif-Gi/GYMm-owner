@@ -3,23 +3,35 @@ import type { IScannerControls } from "@zxing/browser";
 import { Camera, CameraOff } from "lucide-react";
 import { api, errorText, useRows } from "./api";
 import { dateLabel, idOf, labelOf, type OwnerGym, type Row } from "./domain";
-import { Action, Badge, ErrorBox, Field, Heading } from "./ui";
+import { Action, Badge, Empty, ErrorBox, Field, Heading } from "./ui";
 export function Attendance({ gym }: { gym: OwnerGym }) {
   const [type, setType] = useState("MEMBER"),
     [subject, setSubject] = useState(""),
     [token, setToken] = useState(""),
     [result, setResult] = useState<Row | null>(null),
     [error, setError] = useState(""),
-    [camera, setCamera] = useState(false);
+    [camera, setCamera] = useState(false),
+    [historyType, setHistoryType] = useState("TRAINER"),
+    [historyPerson, setHistoryPerson] = useState(""),
+    [historyDate, setHistoryDate] = useState("");
   const video = useRef<HTMLVideoElement>(null),
     controls = useRef<IScannerControls | null>(null),
     lock = useRef(false),
     alive = useRef(true),
     generation = useRef(0);
-  const list = useRows(
-      `/gyms/${gym.id}/${type === "MEMBER" ? "members" : "trainers"}`,
-    ),
+  const members = useRows(`/gyms/${gym.id}/members`),
+    trainers = useRows(`/gyms/${gym.id}/trainers`),
     history = useRows(`/gyms/${gym.id}/reports/attendance`);
+  const list = type === "MEMBER" ? members : trainers;
+  const people = [...members.rows, ...trainers.rows];
+  const personMap = new Map(people.map(person => [idOf(person), person]));
+  const historyPeople = historyType === "TRAINER" ? trainers.rows
+    : historyType === "MEMBER" ? members.rows : [...personMap.values()];
+  const records = history.rows
+    .filter(record => (historyType === "ALL" || record.subjectType === historyType)
+      && (!historyPerson || record.subjectGymUserId === historyPerson)
+      && (!historyDate || record.localDate === historyDate))
+    .sort((a, b) => String(b.checkedInAt).localeCompare(String(a.checkedInAt)));
   function stop() {
     generation.current++;
     controls.current?.stop();
@@ -204,27 +216,52 @@ export function Attendance({ gym }: { gym: OwnerGym }) {
           </p>
         </section>
       )}
-      <h2>Attendance history</h2>
-      <p>
-        All gym attendance{subject ? " · filtered to the selected person" : ""}
-      </p>
-      <ErrorBox error={history.error} retry={history.reload} />
-      {[...history.rows]
-        .filter((r) => !subject || r.subjectGymUserId === subject)
-        .sort((a, b) => String(b.checkedInAt).localeCompare(a.checkedInAt))
-        .map((r) => (
-          <article key={idOf(r)} className="card row">
-            <span>
-              {labelOf(
-                list.rows.find((p) => idOf(p) === r.subjectGymUserId) ?? {
-                  id: r.subjectGymUserId,
-                },
-              )}
-            </span>
-            <Badge>{r.subjectType}</Badge>
-            <span>{dateLabel(r.checkedInAt, gym.timezone)}</span>
-          </article>
-        ))}
+      <section className="card attendance-history" aria-label="Attendance history">
+        <div className="row">
+          <div>
+            <h2>Attendance history</h2>
+            <p>Trainer and member check-ins · {gym.timezone || "UTC"}</p>
+          </div>
+          <button onClick={() => { history.reload(); members.reload(); trainers.reload(); }}>Refresh attendance</button>
+        </div>
+        <div className="attendance-history-filters">
+          <Field label="Attendance type">
+            <select value={historyType} onChange={e => { setHistoryType(e.target.value); setHistoryPerson(""); }}>
+              <option value="TRAINER">Trainers</option>
+              <option value="MEMBER">Members</option>
+              <option value="ALL">Everyone</option>
+            </select>
+          </Field>
+          <Field label="Attendance person">
+            <select value={historyPerson} onChange={e => setHistoryPerson(e.target.value)}>
+              <option value="">All {historyType === "TRAINER" ? "trainers" : historyType === "MEMBER" ? "members" : "people"}</option>
+              {historyPeople.map(person => <option key={idOf(person)} value={idOf(person)}>{labelOf(person)}</option>)}
+            </select>
+          </Field>
+          <Field label="Check-in date">
+            <input type="date" value={historyDate} onChange={e => setHistoryDate(e.target.value)} />
+          </Field>
+          <button onClick={() => { setHistoryPerson(""); setHistoryDate(""); }}>Clear filters</button>
+        </div>
+        <ErrorBox error={history.error} retry={history.reload} />
+        <ErrorBox error={(historyType !== "MEMBER" ? trainers.error : "") || (historyType !== "TRAINER" ? members.error : "")}
+          retry={() => { members.reload(); trainers.reload(); }} />
+        {history.loading ? <Empty text="Loading attendance…" /> : !history.error && <>
+          <p role="status">{records.length} check-in{records.length === 1 ? "" : "s"}{historyDate ? ` on ${historyDate}` : " across all dates"}</p>
+          {!records.length ? <Empty text={`No ${historyType === "TRAINER" ? "trainer " : historyType === "MEMBER" ? "member " : ""}check-ins match these filters.`} />
+            : records.map(record => {
+              const person = personMap.get(String(record.subjectGymUserId));
+              return <article key={idOf(record)} className="activity attendance-history-record">
+                <div>
+                  <strong>{person ? labelOf(person) : `${record.subjectType === "TRAINER" ? "Trainer" : "Member"} (name unavailable)`}</strong>
+                  <p>{record.method === "QR" ? "QR check-in" : "Manual check-in"}</p>
+                </div>
+                <Badge>{record.subjectType}</Badge>
+                <time dateTime={record.checkedInAt}>{dateLabel(record.checkedInAt, gym.timezone)}</time>
+              </article>;
+            })}
+        </>}
+      </section>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { Analytics } from "./Analytics";
 import { InstallReminder } from "./InstallReminder";
 import React, { useEffect, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
@@ -46,6 +47,8 @@ import {
 } from "./domain";
 import { Action, Badge, Empty, ErrorBox, Field, Heading } from "./ui";
 import { ResourcePage, specs } from "./resources";
+import { SessionsCalendar } from "./SessionsCalendar";
+import { useRealtimeSync } from "./realtime";
 import { People, Assignments } from "./people";
 import { Payments, Expiry } from "./payments";
 import { Attendance } from "./attendance";
@@ -187,6 +190,7 @@ function Login() {
   );
 }
 function GymGate({ userId }: { userId: string }) {
+  useRealtimeSync(userId);
   const [gyms, setGyms] = useState<OwnerGym[]>([]),
     [selected, setSelected] = useState(""),
     [gym, setGym] = useState<OwnerGym | null>(null),
@@ -394,7 +398,10 @@ function Workspace({
             element={<People gym={gym} kind={kind} />}
           />
         ))}
-        {Object.keys(specs).map((kind) => (
+        <Route path="/sessions" element={<SessionsCalendar gym={gym} />} />
+        {Object.keys(specs)
+          .filter((kind) => kind !== "sessions")
+          .map((kind) => (
           <Route
             key={kind}
             path={`/${kind}`}
@@ -448,6 +455,7 @@ function Workspace({
   );
 }
 function Home({ gym }: { gym: OwnerGym }) {
+  const [analyticsVersion, setAnalyticsVersion] = useState(0);
   const members = useRows(`/gyms/${gym.id}/members`),
     sessions = useRows(`/gyms/${gym.id}/sessions`),
     expiry = useRows(`/gyms/${gym.id}/reports/expiry`),
@@ -465,15 +473,17 @@ function Home({ gym }: { gym: OwnerGym }) {
       )
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   return (
-    <>
+    <div className="owner-dashboard">
       <Heading
-        title="A good day to grow."
+        title="Dashboard"
+        eyebrow={null}
         sub={`${DateTime.now()
           .setZone(gym.timezone || "UTC")
-          .toFormat("cccc, dd LLLL yyyy")} · ${gym.timezone}`}
+          .toFormat("ccc, dd LLL yyyy")} · ${(gym.timezone || "UTC").split("/").pop()?.replaceAll("_", " ")} time`}
         action={
-          <button
+          <button className="secondary"
             onClick={() => {
+              setAnalyticsVersion(v => v + 1);
               members.reload();
               sessions.reload();
               expiry.reload();
@@ -485,25 +495,6 @@ function Home({ gym }: { gym: OwnerGym }) {
           </button>
         }
       />
-      <section className="welcome-banner">
-        <div>
-          <Badge>OWNER OVERVIEW</Badge>
-          <h2>Keep your gym moving.</h2>
-          <p>Your people, payments and daily sessions — within reach.</p>
-          <div className="actions">
-            <Link className="button accent" to="/members">
-              Invite member
-            </Link>
-            <Link className="button white" to="/payments">
-              Record payment
-            </Link>
-            <Link className="button ghost" to="/check-in">
-              Check in
-            </Link>
-          </div>
-        </div>
-        <Dumbbell className="hero-icon" aria-hidden="true" />
-      </section>
       <ErrorBox
         error={
           members.error || sessions.error || expiry.error || attendance.error
@@ -515,7 +506,7 @@ function Home({ gym }: { gym: OwnerGym }) {
           attendance.reload();
         }}
       />
-      <div className="stats">
+      <div className="stats overview-stats" aria-label="Gym overview">
         {[
           [
             "Members",
@@ -548,7 +539,8 @@ function Home({ gym }: { gym: OwnerGym }) {
           </section>
         ))}
       </div>
-      <div className="two-column">
+      {gym.ownerPermissions?.reports !== false && <Analytics gym={gym} refreshKey={analyticsVersion} />}
+      <div className="two-column dashboard-operations">
         <section className="card">
           <div className="row">
             <h2>Today’s sessions</h2>
@@ -557,7 +549,7 @@ function Home({ gym }: { gym: OwnerGym }) {
           {sessions.loading ? (
             <Empty text="Loading sessions…" />
           ) : !agenda.length ? (
-            <Empty text="A little room to breathe. No sessions today." />
+            <Empty text="No sessions scheduled for today." />
           ) : (
             agenda.map((r) => (
               <div className="activity" key={idOf(r)}>
@@ -623,7 +615,7 @@ function Home({ gym }: { gym: OwnerGym }) {
             </div>
           ))}
       </section>
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(
